@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const BACKEND_DEFAULT = "http://127.0.0.1:8765";
-const LANGUAGE_CODES = {"Português (Brasil)":"pt-BR","English":"en","Español":"es","日本語":"ja","한국어":"ko","中文":"zh","Français":"fr"};
+const LANGUAGE_CODES = {"Português (Brasil)":"pt-BR","English":"en","Español":"es","Français":"fr","Deutsch":"de","Italiano":"it","Русский":"ru","日本語":"ja","한국어":"ko","中文":"zh","中文 (繁體)":"zh-TW","Bahasa Indonesia":"id","Tiếng Việt":"vi","ไทย":"th","العربية":"ar","Türkçe":"tr","Polski":"pl"};
 let file = null;
 let previewUrl = null;
 

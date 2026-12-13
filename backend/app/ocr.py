@@ -7,7 +7,17 @@ from PIL import Image, UnidentifiedImageError
 from .regions import detect_balloons
 
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
-SUPPORTED_LANGUAGES = {"ja", "ko", "zh", "en"}
+MAX_WIDTH = 10000
+MAX_HEIGHT = 40000       # tiras de webtoon podem ser muito altas
+MAX_PIXELS = 80_000_000
+# Idioma de origem -> código do EasyOCR. O japonês usa o manga-ocr.
+EASYOCR_CODES = {
+    "ko": "ko", "zh": "ch_sim", "zh-tw": "ch_tra", "en": "en", "es": "es", "fr": "fr",
+    "pt": "pt", "de": "de", "it": "it", "ru": "ru", "id": "id", "vi": "vi", "th": "th", "ar": "ar",
+}
+SUPPORTED_LANGUAGES = {"ja", *EASYOCR_CODES}
+RTL_LANGUAGES = {"ja", "ar"}          # ordem de leitura dos balões, da direita para a esquerda
+NO_SPACE_LANGUAGES = {"zh", "zh-tw"}  # linhas do mesmo balão são unidas sem espaço
 
 class OCRUnavailable(RuntimeError):
     pass
@@ -33,7 +43,7 @@ def decode_image(data_url: str) -> Image.Image:
         image = Image.open(io.BytesIO(raw)).convert("RGB")
     except (UnidentifiedImageError, OSError, ValueError):
         raise InvalidImage("O arquivo enviado não é uma imagem válida.") from None
-    if image.width > 10000 or image.height > 16000:
+    if image.width > MAX_WIDTH or image.height > MAX_HEIGHT or image.width * image.height > MAX_PIXELS:
         raise InvalidImage("Dimensões da imagem excedem o limite de processamento.")
     return image
 
@@ -51,11 +61,15 @@ def _easy_reader(language: str):
         import easyocr
     except ImportError as exc:
         raise OCRUnavailable("OCR multilíngue não instalado. Instale o extra: pip install -r backend/requirements-ocr-multilingual.txt") from exc
-    code = {"ko": "ko", "zh": "ch_sim", "en": "en"}[language]
+    code = EASYOCR_CODES[language]
     return easyocr.Reader([code, "en"] if code != "en" else ["en"], gpu=False)
 
 def _box_polygon(x0: int, y0: int, x1: int, y1: int) -> list[list[int]]:
     return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+def _as_array(image: Image.Image):
+    import numpy as np
+    return np.asarray(image.convert("RGB"))
 
 def _ocr_japanese(image: Image.Image) -> tuple[list[dict[str, Any]], str]:
     """manga-ocr foi feito para recortes de balão: lê cada balão detectado e, se não houver
@@ -73,6 +87,25 @@ def _ocr_japanese(image: Image.Image) -> tuple[list[dict[str, Any]], str]:
         return [], "page"
     return [{"text": text, "confidence": None, "box": _box_polygon(0, 0, image.width, image.height)}], "page"
 
+def _ocr_easy(image: Image.Image, language: str) -> tuple[list[dict[str, Any]], str]:
+    """Lê cada balão detectado como um único trecho (as linhas do balão são unidas); sem balões,
+    devolve as linhas que o EasyOCR encontra na página inteira."""
+    reader = _easy_reader(language)
+    separator = "" if language in NO_SPACE_LANGUAGES else " "
+    regions: list[dict[str, Any]] = []
+    for x0, y0, x1, y1 in detect_balloons(image, rtl=language in RTL_LANGUAGES):
+        found = reader.readtext(_as_array(image.crop((x0, y0, x1, y1))), detail=1, paragraph=True)
+        text = separator.join(t for t in (str(item[1]).strip() for item in found) if t)
+        if text:
+            regions.append({"text": text, "confidence": None, "box": _box_polygon(x0, y0, x1, y1)})
+    if regions:
+        return regions, "balloons"
+    lines = []
+    for box, text, confidence in reader.readtext(_as_array(image), detail=1, paragraph=False):
+        if str(text).strip():
+            lines.append({"text": str(text).strip(), "confidence": round(float(confidence), 4), "box": [[round(float(x)), round(float(y))] for x, y in box]})
+    return lines, "engine"
+
 def run_ocr(image: Image.Image, language: str) -> dict[str, Any]:
     if language not in SUPPORTED_LANGUAGES:
         raise ValueError(f"Idioma OCR não suportado: {language}")
@@ -80,10 +113,6 @@ def run_ocr(image: Image.Image, language: str) -> dict[str, Any]:
         regions, detection = _ocr_japanese(image)
         engine_name = "manga-ocr"
     else:
-        detection = "engine"
-        results = _easy_reader(language).readtext(image, detail=1, paragraph=False)
-        regions = []
-        for box, text, confidence in results:
-            regions.append({"text": text, "confidence": round(float(confidence), 4), "box": [[round(float(x)),round(float(y))] for x,y in box]})
+        regions, detection = _ocr_easy(image, language)
         engine_name = "easyocr"
     return {"language": language, "engine": engine_name, "detection": detection, "image": {"width": image.width, "height": image.height}, "regions": regions, "text": "\n".join(r["text"] for r in regions)}

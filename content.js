@@ -3,8 +3,9 @@ let hoverEnabled = true;
 let busy = false;
 let batchCancelled = false;
 let scanTimer = null;
-const LANGUAGE_CODES = {"Português (Brasil)":"pt-BR","English":"en","Español":"es","日本語":"ja","한국어":"ko","中文":"zh","Français":"fr"};
-const MAX_PNG_CHARS = 12 * 1024 * 1024; // acima disso o PNG tende a passar do limite de 12 MB do backend
+const LANGUAGE_CODES = {"Português (Brasil)":"pt-BR","English":"en","Español":"es","Français":"fr","Deutsch":"de","Italiano":"it","Русский":"ru","日本語":"ja","한국어":"ko","中文":"zh","中文 (繁體)":"zh-TW","Bahasa Indonesia":"id","Tiếng Việt":"vi","ไทย":"th","العربية":"ar","Türkçe":"tr","Polski":"pl"};
+const MAX_PNG_CHARS = 12 * 1024 * 1024;     // acima disso o PNG vira JPEG
+const MAX_UPLOAD_CHARS = 16 * 1024 * 1024;  // data URL de ~12 MB de bytes, o limite do backend
 
 chrome.storage.sync.get({ hoverButton: true, autoSites: [] }, settings => {
   hoverEnabled = settings.hoverButton;
@@ -50,17 +51,55 @@ function scheduleScan() {
   if (scanTimer) return;
   scanTimer = setTimeout(() => { scanTimer = null; scanImages(); }, 300);
 }
-function toDataUrl(img) {
+class UploadTooLarge extends Error {}
+function encodeCanvas(canvas) {
+  const png = canvas.toDataURL("image/png");
+  if (png.length <= MAX_PNG_CHARS) return png;
+  for (const quality of [0.9, 0.75, 0.6]) {
+    const jpeg = canvas.toDataURL("image/jpeg", quality);
+    if (jpeg.length <= MAX_UPLOAD_CHARS) return jpeg;
+  }
+  throw new UploadTooLarge("Imagem grande demais para enviar ao backend (limite de 12 MB).");
+}
+function drawToDataUrl(source, width, height) {
   const canvas = document.createElement("canvas");
-  canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+  canvas.width = width; canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Canvas indisponível.");
+  context.drawImage(source, 0, 0);
+  return encodeCanvas(canvas); // em canvas "contaminado" por outro domínio, falha aqui
+}
+async function downloadBitmap(url) {
+  let reply;
   try {
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("Canvas indisponível.");
-    context.drawImage(img, 0, 0);
-    const png = canvas.toDataURL("image/png");
-    return png.length > MAX_PNG_CHARS ? canvas.toDataURL("image/jpeg", 0.9) : png;
+    reply = await chrome.runtime.sendMessage({ type: "FETCH_IMAGE", url, pageUrl: location.href });
   } catch {
-    throw new Error("Imagem protegida por CORS. Este leitor não permite capturar a imagem diretamente.");
+    throw new Error("A extensão foi atualizada ou reiniciada. Recarregue a página e tente novamente.");
+  }
+  if (!reply?.ok) throw new Error(reply?.error || "Não foi possível baixar a imagem.");
+  const bytes = Uint8Array.from(atob(reply.base64), char => char.charCodeAt(0));
+  try {
+    return await createImageBitmap(new Blob([bytes], { type: reply.mime }));
+  } catch {
+    throw new Error("O navegador não conseguiu decodificar a imagem baixada.");
+  }
+}
+// Primeiro tenta o canvas direto (imagens do mesmo domínio ou com CORS). Se o navegador bloquear,
+// o service worker baixa a imagem e ela é redesenhada a partir dos bytes, o que também converte
+// formatos como WebP/AVIF para PNG/JPEG, que o backend entende.
+async function captureImage(img) {
+  try {
+    return drawToDataUrl(img, img.naturalWidth, img.naturalHeight);
+  } catch (error) {
+    if (error instanceof UploadTooLarge) throw error;
+  }
+  const src = img.currentSrc || img.src;
+  if (!/^https?:/i.test(src)) throw new Error("Não foi possível capturar esta imagem.");
+  const bitmap = await downloadBitmap(src);
+  try {
+    return drawToDataUrl(bitmap, bitmap.width, bitmap.height);
+  } finally {
+    bitmap.close?.();
   }
 }
 function languageCode(label) {
@@ -158,7 +197,7 @@ async function translateImage(img, showAlert = false) {
   busy = true; img.dataset.mtBusy = "1";
   try {
     const settings = await chrome.storage.sync.get({sourceLanguage:"ja",targetLanguage:"Português (Brasil)",context:"",overlay:true});
-    const imageData = toDataUrl(img);
+    const imageData = await captureImage(img);
     const ocr = await callBackend("/ocr", {image_data_url:imageData,language:settings.sourceLanguage}, 120000);
     if (!ocr.ok) throw new Error(detailMessage(ocr.payload, "Falha no OCR (HTTP "+ocr.status+")."));
     const result = ocr.payload.result || {};

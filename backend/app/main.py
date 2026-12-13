@@ -1,8 +1,8 @@
 import os
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
-from .ocr import decode_image, run_ocr, OCRUnavailable, InvalidImage
+from pydantic import BaseModel, field_validator
+from .ocr import decode_image, run_ocr, OCRUnavailable, InvalidImage, SUPPORTED_LANGUAGES
 from .translation import (
     TranslationRequest,
     TranslationUnavailable,
@@ -10,7 +10,7 @@ from .translation import (
     translate_texts,
 )
 
-API_VERSION = "0.9.0"
+API_VERSION = "0.10.0"
 
 app = FastAPI(title="MangaTradutor AI API", version=API_VERSION, description="Backend local para OCR e tradução de páginas de mangá.")
 # Por padrão nenhuma origem web é liberada: a extensão chama o backend pelo service worker,
@@ -21,7 +21,14 @@ app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_credenti
 
 class OCRRequest(BaseModel):
     image_data_url: str
-    language: str = Field(default="ja", pattern="^(ja|ko|zh|en)$")
+    language: str = "ja"
+
+    @field_validator("language")
+    @classmethod
+    def validate_language(cls, value: str) -> str:
+        if value not in SUPPORTED_LANGUAGES:
+            raise ValueError("Idioma OCR não suportado.")
+        return value
 
 @app.get("/health")
 async def health():
@@ -30,6 +37,7 @@ async def health():
         "service": "MangaTradutor AI API",
         "version": API_VERSION,
         "capabilities": ["image-ocr", "text-translation"],
+        "ocr_languages": sorted(SUPPORTED_LANGUAGES),
         "translation_configured": bool(os.getenv("MANGA_TRANSLATION_API_KEY", "").strip()),
     }
 

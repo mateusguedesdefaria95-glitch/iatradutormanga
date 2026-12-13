@@ -24,6 +24,9 @@ MIN_TEXT_PIXELS = 25
 MAX_ASPECT = 6.0
 PADDING = 6                  # margem (px da imagem original) ao redor do balão
 MAX_REGIONS = 60             # /translate aceita no máximo 80 trechos
+STRIP_RATIO = 2.0            # altura > 2x a largura (e longa): tratada como tira de webtoon
+TILE_LENGTH = 2400           # altura de cada bloco analisado em uma tira
+TILE_OVERLAP = 600           # sobreposição entre blocos; balões mais altos que isso podem se perder
 
 
 def _load_cv():
@@ -79,7 +82,23 @@ def reading_order(boxes: list[Box], rtl: bool = True) -> list[Box]:
     return ordered
 
 
-def detect_balloons(image: Image.Image, rtl: bool = True) -> list[Box]:
+def _iou(a: Box, b: Box) -> float:
+    inter = _intersection(a, b)
+    union = _area(a) + _area(b) - inter
+    return inter / union if union else 0.0
+
+
+def _merge_duplicates(boxes: list[Box]) -> list[Box]:
+    """O mesmo balão pode aparecer em dois blocos vizinhos (região de sobreposição)."""
+    kept: list[Box] = []
+    for box in boxes:
+        if not any(_iou(box, other) >= 0.6 for other in kept):
+            kept.append(box)
+    return kept
+
+
+def _detect_tile(image: Image.Image) -> list[Box]:
+    """Balões de uma imagem (ou de um bloco dela), em coordenadas dela e sem margem."""
     cv2, np = _load_cv()
     if cv2 is None:
         return []
@@ -122,13 +141,33 @@ def detect_balloons(image: Image.Image, rtl: bool = True) -> list[Box]:
             continue
         boxes.append((x, y, x + bw, y + bh))
 
-    boxes = _drop_containers(boxes)
-    result: list[Box] = []
-    for x0, y0, x1, y1 in reading_order(boxes, rtl=rtl)[:MAX_REGIONS]:
-        result.append((
-            max(0, round(x0 / scale) - PADDING),
-            max(0, round(y0 / scale) - PADDING),
-            min(width, round(x1 / scale) + PADDING),
-            min(height, round(y1 / scale) + PADDING),
-        ))
-    return result
+    return [
+        (round(x0 / scale), round(y0 / scale), min(width, round(x1 / scale)), min(height, round(y1 / scale)))
+        for x0, y0, x1, y1 in _drop_containers(boxes)
+    ]
+
+
+def detect_balloons(image: Image.Image, rtl: bool = True) -> list[Box]:
+    """Detecta balões e os devolve em ordem de leitura, com uma pequena margem.
+
+    Imagens muito altas (tiras de webtoon) são analisadas em blocos sobrepostos: reduzir uma
+    tira inteira a 2000 px deixaria os balões pequenos demais para a heurística.
+    """
+    width, height = image.size
+    if height > STRIP_RATIO * width and height > TILE_LENGTH:
+        boxes: list[Box] = []
+        top = 0
+        while True:
+            bottom = min(height, top + TILE_LENGTH)
+            for x0, y0, x1, y1 in _detect_tile(image.crop((0, top, width, bottom))):
+                boxes.append((x0, y0 + top, x1, y1 + top))
+            if bottom >= height:
+                break
+            top += TILE_LENGTH - TILE_OVERLAP
+        boxes = _drop_containers(_merge_duplicates(boxes))
+    else:
+        boxes = _detect_tile(image)
+    return [
+        (max(0, x0 - PADDING), max(0, y0 - PADDING), min(width, x1 + PADDING), min(height, y1 + PADDING))
+        for x0, y0, x1, y1 in reading_order(boxes, rtl=rtl)[:MAX_REGIONS]
+    ]
