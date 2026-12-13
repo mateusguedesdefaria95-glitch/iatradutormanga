@@ -10,7 +10,7 @@ from .translation import (
     translate_texts,
 )
 
-API_VERSION = "0.7.0"
+API_VERSION = "0.8.0"
 
 app = FastAPI(title="MangaTradutor AI API", version=API_VERSION, description="Backend local para OCR e tradução de páginas de mangá.")
 # Por padrão nenhuma origem web é liberada: a extensão chama o backend pelo service worker,

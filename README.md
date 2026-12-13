@@ -2,7 +2,7 @@
 
 Extensão para Chrome e Microsoft Edge com backend local para detecção de imagens, OCR e tradução de páginas de mangá.
 
-## Estado do projeto — v0.7.0 (segurança do backend e limpeza da interface)
+## Estado do projeto — v0.8.0 (OCR japonês por balão)
 
 ### Extensão
 - Manifest V3 para Chrome e Edge.
@@ -23,7 +23,7 @@ Extensão para Chrome e Microsoft Edge com backend local para detecção de imag
 - API FastAPI local.
 - Endpoint de saúde `GET /health`.
 - Endpoint OCR `POST /ocr` com validação de imagem.
-- Adaptador japonês opcional `manga-ocr`.
+- Adaptador japonês opcional `manga-ocr`, aplicado a cada balão de fala detectado (OpenCV), com fallback para a página inteira.
 - Adaptador multilíngue opcional EasyOCR para coreano, chinês simplificado e inglês.
 - Endpoint `POST /translate` para traduzir uma lista ordenada de trechos.
 - Integração configurável com provedores compatíveis com OpenAI Chat Completions.
@@ -121,11 +121,12 @@ A pasta `extension/` (React/Vite) está incompleta e ainda não compila; veja `d
 - `docs/ETAPA_5.md` — integração inicial entre extensão, OCR e tradução.
 - `docs/ETAPA_6.md` — fila de tradução em lote.
 - `docs/ETAPA_7.md` — segurança do backend local e limpeza da interface.
+- `docs/ETAPA_8.md` — OCR japonês por balão.
 
 ## Limitações conhecidas
 - A detecção de páginas usa heurísticas; não é um classificador treinado.
 - Captura via canvas pode falhar em imagens de outros domínios sem CORS.
-- OCR japonês retorna o texto da página como uma única região; OCR multilíngue pode retornar várias regiões.
+- A detecção de balões do OCR japonês é heurística e foi validada só em páginas sintéticas; balões sem contorno ou cortados na borda não são detectados e, sem nenhum balão, a página inteira é lida como uma única região. O OCR multilíngue pode retornar várias regiões.
 - A tradução é exibida abaixo da imagem, não dentro dos balões.
 - Ainda não há remoção do texto original, inpainting, lettering ou leitor CBR/CBZ.
 - O lote processa apenas imagens HTML acessíveis e elegíveis; imagens protegidas por CORS podem falhar individualmente.
@@ -133,7 +134,7 @@ A pasta `extension/` (React/Vite) está incompleta e ainda não compila; veja `d
 - A tradução automática só processa imagens já carregadas ao abrir a página.
 - A página de envio mostra as traduções em lista; ela não gera imagem traduzida.
 - A pasta `extension/` (React/Vite) está incompleta (sem ponto de entrada nem ícones, versão 0.3.0) e não foi consolidada com a interface simples da raiz.
-- A etapa 7 foi verificada apenas por checagem de sintaxe e referências; os testes e o uso no navegador ainda precisam ser executados (ver `docs/ROADMAP.md`).
+- As etapas 7 e 8 não foram testadas no navegador nem com `manga-ocr` real; os testes de `fastapi` (`pytest` completo) também ainda precisam ser executados (ver `docs/ROADMAP.md`).
 
 ## Privacidade e segurança
 - Por padrão, o backend escuta somente em `127.0.0.1`.
