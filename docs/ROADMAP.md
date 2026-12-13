@@ -12,6 +12,7 @@ Visão geral do desenvolvimento. Cada etapa concluída tem um documento próprio
 | 6 | Fila de tradução em lote com progresso e cancelamento | `ETAPA_6.md` |
 | 7 | CORS fechado, chamadas pelo service worker, popup enxuto, página de envio refeita | `ETAPA_7.md` |
 | 8 | OCR japonês por balão (detecção de balões com OpenCV) | `ETAPA_8.md` |
+| 9 | Tradução sobre os balões, com ajuste de fonte | `ETAPA_9.md` |
 
 ## Pendências conhecidas
 
@@ -19,7 +20,7 @@ Ordenadas por prioridade sugerida.
 
 ### 1. Executar o que foi escrito
 - Rodar `python -m pytest -q` em um ambiente com `fastapi`, `httpx` e `pytest-asyncio` instalados. Os testes da etapa 7 foram escritos sem poder ser executados; os da etapa 8 (`test_regions.py`) já foram executados.
-- Testar a extensão no Chrome/Edge: lote, tradução automática por site, página de envio e o teste de conexão nas configurações.
+- Testar a extensão carregada no Chrome/Edge (a etapa 9 só foi verificada em um Chromium com backend simulado): sobreposição nos balões, lote, tradução automática por site, página de envio e o teste de conexão nas configurações.
 - Confirmar que o service worker permanece ativo durante um OCR demorado (primeiro carregamento do manga-ocr).
 
 ### 2. Ajustar a detecção de balões com páginas reais
@@ -38,7 +39,7 @@ Ordenadas por prioridade sugerida.
 - Não há testes automatizados para os scripts da extensão.
 
 ## Próximas etapas (a priorizar)
-- Exibição da tradução sobre o balão, usando as caixas que o OCR já devolve, em vez de um painel abaixo da imagem.
-- Remoção do texto original e lettering.
+- Remoção real do texto original (inpainting) e lettering, em vez da elipse branca.
+- Máscara do balão no formato real (hoje a cobertura é uma elipse do tamanho da caixa).
 - Leitor CBR/CBZ.
 - Consolidação das duas interfaces da extensão em um único pacote.

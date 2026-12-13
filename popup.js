@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const defaults = { targetLanguage: "Português (Brasil)", hoverButton: true, autoSites: [] };
+const defaults = { targetLanguage: "Português (Brasil)", hoverButton: true, overlay: true, autoSites: [] };
 
 async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -28,6 +28,7 @@ async function load() {
   const settings = await chrome.storage.sync.get(defaults);
   $("targetLanguage").value = settings.targetLanguage;
   $("hoverButton").checked = settings.hoverButton;
+  $("overlay").checked = settings.overlay;
   const host = hostOf(await activeTab());
   renderAuto(host, !!host && settings.autoSites.includes(host));
   const progress = (await chrome.storage.local.get("mtBatchProgress")).mtBatchProgress;
@@ -45,6 +46,7 @@ $("autoTranslate").addEventListener("change", async event => {
 });
 $("targetLanguage").addEventListener("change", event => chrome.storage.sync.set({ targetLanguage: event.target.value }));
 $("hoverButton").addEventListener("change", event => chrome.storage.sync.set({ hoverButton: event.target.checked }));
+$("overlay").addEventListener("change", event => chrome.storage.sync.set({ overlay: event.target.checked }));
 $("openOptions").onclick = () => chrome.runtime.openOptionsPage();
 $("openUpload").onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL("upload.html") });
 $("siteHelp").onclick = () => {

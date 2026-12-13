@@ -2,7 +2,7 @@
 
 Extensão para Chrome e Microsoft Edge com backend local para detecção de imagens, OCR e tradução de páginas de mangá.
 
-## Estado do projeto — v0.8.0 (OCR japonês por balão)
+## Estado do projeto — v0.9.0 (tradução sobre os balões)
 
 ### Extensão
 - Manifest V3 para Chrome e Edge.
@@ -12,7 +12,8 @@ Extensão para Chrome e Microsoft Edge com backend local para detecção de imag
 - Detecção heurística de imagens candidatas em páginas web.
 - Botão **Traduzir** sobre cada imagem detectada.
 - Fluxo integrado: captura da imagem → OCR → tradução dos trechos.
-- Exibição da tradução em um painel abaixo da imagem.
+- Exibição da tradução sobre cada balão (quando o OCR japonês detecta os balões), com ajuste automático da fonte; opção desligável no popup.
+- Lista do texto traduzido em um painel abaixo da imagem (recolhido quando a tradução aparece sobre os balões).
 - Fila de tradução em lote, processada sequencialmente, com progresso, contagem de sucessos/falhas e cancelamento.
 - Remoção dos painéis de tradução pela ação Restaurar.
 - Tradução automática opcional, ativada por site pelo popup.
@@ -122,19 +123,20 @@ A pasta `extension/` (React/Vite) está incompleta e ainda não compila; veja `d
 - `docs/ETAPA_6.md` — fila de tradução em lote.
 - `docs/ETAPA_7.md` — segurança do backend local e limpeza da interface.
 - `docs/ETAPA_8.md` — OCR japonês por balão.
+- `docs/ETAPA_9.md` — tradução sobre os balões.
 
 ## Limitações conhecidas
 - A detecção de páginas usa heurísticas; não é um classificador treinado.
 - Captura via canvas pode falhar em imagens de outros domínios sem CORS.
 - A detecção de balões do OCR japonês é heurística e foi validada só em páginas sintéticas; balões sem contorno ou cortados na borda não são detectados e, sem nenhum balão, a página inteira é lida como uma única região. O OCR multilíngue pode retornar várias regiões.
-- A tradução é exibida abaixo da imagem, não dentro dos balões.
+- A tradução cobre o balão com uma elipse branca; não há remoção real do texto original (inpainting) nem lettering. Sem detecção de balões, a tradução aparece só no painel abaixo da imagem.
 - Ainda não há remoção do texto original, inpainting, lettering ou leitor CBR/CBZ.
 - O lote processa apenas imagens HTML acessíveis e elegíveis; imagens protegidas por CORS podem falhar individualmente.
 - Tiras muito longas podem continuar acima do limite de 12 MB do backend mesmo em JPEG; nesse caso a imagem falha individualmente.
 - A tradução automática só processa imagens já carregadas ao abrir a página.
 - A página de envio mostra as traduções em lista; ela não gera imagem traduzida.
 - A pasta `extension/` (React/Vite) está incompleta (sem ponto de entrada nem ícones, versão 0.3.0) e não foi consolidada com a interface simples da raiz.
-- As etapas 7 e 8 não foram testadas no navegador nem com `manga-ocr` real; os testes de `fastapi` (`pytest` completo) também ainda precisam ser executados (ver `docs/ROADMAP.md`).
+- As etapas 7 a 9 não foram testadas em páginas reais de mangá, na extensão carregada no navegador nem com `manga-ocr` real (a etapa 9 foi verificada em um Chromium com backend simulado); os testes de `fastapi` (`pytest` completo) também ainda precisam ser executados (ver `docs/ROADMAP.md`).
 
 ## Privacidade e segurança
 - Por padrão, o backend escuta somente em `127.0.0.1`.
